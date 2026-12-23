@@ -197,7 +197,7 @@
       return svg;
     };
     const layers = [layer('far', FAR()), layer('wheel', WHEEL_ART()), layer('stage', STAGE())];
-    const actors = layer('actors', `<g data-slot="waves"></g><g data-slot="dog"></g><g data-slot="tower">${TOWER()}</g><g data-slot="fx"></g>${CROWD}`);
+    const actors = layer('actors', `<g data-slot="waves"></g><g data-slot="popups"></g><g data-slot="dog"></g><g data-slot="tower">${TOWER()}</g><g data-slot="fx"></g>${CROWD}`);
     layers.push(actors);
     // ชิงช้าเป็นชั้นเล็กเท่าตัวเอง browser จะได้หมุนโดยไม่ต้องวาดทั้งจอใหม่
     const [wheel] = layers.splice(1, 1);
@@ -285,19 +285,26 @@
       }
     };
     const popups = [];
-    // ป้ายคะแนนลอยข้างน้องหมา จอแคบใช้ที่ว่างเหนือหัวแทน จะได้ไม่บังท่า
-    const spot = () => {
-      const roomy = place.dogX + 420 * place.dogScale < cam.x + cam.w;
-      return roomy ? [place.dogX + 325 * place.dogScale, FLOOR - 270 * place.dogScale, 1] : [cam.x + cam.w * 0.66, FLOOR - 408, 0.78];
+    const popupSlot = slot('popups'); // อยู่หลังน้องหมา ชื่อท่าจะได้ไม่บังตัว
+    // [x, y, ขนาด, ลอยขึ้นเร็วแค่ไหน] ลอยข้างน้องหมา จอแคบใช้ที่ว่างเหนือหัวแทน ชิดใต้ป้ายคำสั่ง (under = ขอบล่างของป้าย หน่วย px)
+    const spot = (under) => {
+      if (place.dogX + 420 * place.dogScale < cam.x + cam.w) return [place.dogX + 325 * place.dogScale, FLOOR - 270 * place.dogScale, 1, 46];
+      const y = cam.bottom - (size.h - under) * (cam.w / size.w) + 104;
+      return [cam.x + cam.w * 0.66, Math.min(y, FLOOR - 360), 0.78, 16];
     };
-    const popup = (big, small, color) => {
-      const [x, y, size] = spot();
-      const g = el('g', fxSlot, { 'text-anchor': 'middle', 'paint-order': 'stroke', stroke: '#4a0a1c', 'stroke-linejoin': 'round' });
+    const popup = (big, small, color, under) => {
+      const [middle, y, most, rise] = spot(under);
+      const g = el('g', popupSlot, { 'text-anchor': 'middle', 'paint-order': 'stroke', stroke: '#4a0a1c', 'stroke-linejoin': 'round' });
       const a = el('text', g, { 'font-family': 'Pattaya', 'font-size': 92, fill: color, 'stroke-width': 18 });
       a.textContent = big;
       const b = el('text', g, { y: 58, 'font-family': 'Mitr', 'font-weight': 600, 'font-size': 48, fill: '#fff', 'stroke-width': 14 });
       b.textContent = small;
-      popups.push({ g, x, y, size, age: 0 });
+      // ชื่อยาวบนจอแคบ: ย่อและเลื่อนให้อยู่ระหว่างหอวัดเสียงกับขอบจอ
+      const wide = a.getBBox().width + 20;
+      const [left, right] = [cam.x + 140, cam.x + cam.w - 8];
+      const size = Math.min(most, (right - left) / wide);
+      const x = clamp(middle, left + (wide * size) / 2, right - (wide * size) / 2);
+      popups.push({ g, x, y, size, rise, age: 0 });
     };
 
     const stage = {
@@ -327,9 +334,9 @@
         return altitude;
       },
       popup,
-      sparkle(colors) {
-        const [x, y] = spot();
-        burst(x, y, { n: 16, speed: 460, colors });
+      sparkle(under) {
+        const [x, y] = spot(under);
+        burst(x, y, { n: 16, speed: 460 });
         burst(place.dogX, FLOOR - 10, { n: 8, speed: 220, size: 6, colors: ['#ffe9c4', '#d9a066'], up: 60, life: 0.5 });
       },
       dust() {
@@ -406,7 +413,7 @@
             continue;
           }
           const pop = p.age < 0.16 ? 0.5 + (p.age / 0.16) * 0.62 : 1.12 - Math.min(0.12, (p.age - 0.16) * 1.2);
-          p.g.setAttribute('transform', `translate(${p.x} ${(p.y - p.age * 46).toFixed(1)}) scale(${(pop * p.size).toFixed(3)})`);
+          p.g.setAttribute('transform', `translate(${p.x} ${(p.y - p.age * p.rise).toFixed(1)}) scale(${(pop * p.size).toFixed(3)})`);
           p.g.setAttribute('opacity', clamp((1.25 - p.age) * 4, 0, 1).toFixed(2));
         }
       },

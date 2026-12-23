@@ -53,6 +53,9 @@
     return Math.sqrt(sum / x.length);
   };
 
+  // ความยาวแถบความดัง 0-1 คิดเป็นเดซิเบลให้ใกล้กับที่หูได้ยิน: -60 dB = 0, -10 dB = 1
+  MHD.loudness = (level) => Math.min(1, Math.max(0, (20 * Math.log10(level) + 60) / 50));
+
   MHD.semitones = (hz, base) => 12 * Math.log2(hz / base);
 
   MHD.median = (list) => {

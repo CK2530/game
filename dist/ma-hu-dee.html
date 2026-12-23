@@ -133,10 +133,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --t4: #d2500d;
   --t5: #c9163e;
   --gap: max(16px, 1.3rem);
+  --vh: 1vh;
 }
+@supports (height: 1dvh) { :root { --vh: 1dvh; } } /* ความสูงที่เห็นจริง ไม่รวมแถบเครื่องมือของ Safari */
 
 /* ทุกขนาดคิดเป็น rem จึงโตตามจอ: จอโปรเจกเตอร์อ่านได้จากไกล */
-html { font-size: clamp(14px, min(1.3vw, 2.3vh), 56px); background: var(--night); }
+html { font-size: clamp(14px, min(1.3vw, 2.3vh), 56px); background: var(--night); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-aspect-ratio: 21/20) { html { font-size: clamp(15px, min(4.2vw, 2vh), 40px); } }
 
 * { box-sizing: border-box; margin: 0; }
@@ -197,6 +199,7 @@ button, input, select { font: inherit; color: inherit; }
 .join .pitch { font-weight: 600; color: var(--red); font-size: 1.15rem; line-height: 1.45; text-align: center; margin-bottom: .3rem; }
 .join label, .body > label { font-weight: 600; }
 .join .btn { font-size: 1.6rem; min-height: max(48px, 3.7rem); margin-top: .35rem; }
+.join .btn.small { font-size: 1.1rem; min-height: 44px; margin-top: .1rem; }
 .join .note { text-align: center; margin-top: .4rem; }
 input, select { width: 100%; min-height: max(44px, 3rem); padding: .3rem .9rem; font-size: max(16px, 1.35rem); background: #fff; border: .14rem solid #b98a6a; border-radius: .7rem; user-select: text; -webkit-user-select: text; }
 select { font-size: max(16px, 1.1rem); }
@@ -253,6 +256,10 @@ select { font-size: max(16px, 1.1rem); }
 .bar i { display: block; height: 100%; width: 100%; background: var(--tier); transform-origin: 0 50%; transform: scaleX(0); }
 .hint { margin-top: .4rem; min-height: 1.5em; font-size: 1.15rem; text-wrap: balance; }
 [data-step="ask"] .bar, [data-step="error"] .bar { display: none; }
+/* ทดสอบไมค์: ขีดบนแถบความดัง ดังเลยขีดเกมถึงจะได้ยิน */
+[data-test] .bar { position: relative; }
+[data-test]:is([data-step="voice"], [data-step="free"]) .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--gate, 0) * 100%); width: .24rem; background: var(--ink); }
+[data-test][data-compact] .bar::after { background: #fff; box-shadow: 0 0 0 .1rem #2b120c; }
 #game:not([data-compact]) .meta { display: none; }
 
 /* ตอนน้องหมาทำท่า ป้ายต้องเตี้ยพอไม่บัง: ชื่อท่า | ระดับเสียง แล้วแถบที่มีคำแนะนำซ้อนอยู่ */
@@ -264,6 +271,7 @@ select { font-size: max(16px, 1.1rem); }
 [data-compact] .hint { position: relative; font-weight: 600; font-size: 1.25rem; line-height: 2rem; text-align: center; color: #fff; text-shadow: 0 0 .2rem #2b120c, .1rem .1rem 0 #2b120c, -.1rem .1rem 0 #2b120c, .1rem -.1rem 0 #2b120c, -.1rem -.1rem 0 #2b120c; }
 #game:is([data-phase="command"], [data-phase="trick"], [data-step="count"]) .big { font-size: 4rem; }
 [data-phase="trick"] .paper { background: #ffefc2; }
+[data-test][data-compact] .label { display: block; grid-area: 3 / 1 / 4 / 3; min-height: 0; font-size: 1rem; line-height: 1.5; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .count { position: absolute; left: 50%; top: 58%; translate: -50% -50%; font-size: 13rem; line-height: 1; white-space: nowrap; color: #fff; text-shadow: .3rem 0 0 var(--red), -.3rem 0 0 var(--red), 0 .3rem 0 var(--red), 0 -.3rem 0 var(--red), .22rem .22rem 0 var(--red), -.22rem .22rem 0 var(--red), .22rem -.22rem 0 var(--red), -.22rem -.22rem 0 var(--red), 0 .8rem 0 rgb(4 20 28 / .5); pointer-events: none; }
 .count:empty { display: none; }
@@ -293,7 +301,7 @@ select { font-size: max(16px, 1.1rem); }
 .actions .primary { font-size: 1.6rem; min-height: max(48px, 3.7rem); padding-inline: 2.6rem; }
 [data-screen="play"] .actions { display: none; }
 .quit { position: absolute; right: var(--gap); bottom: var(--gap); }
-[data-step="error"] .quit { display: none; }
+[data-step="error"] .quit, [data-test][data-step="free"] .quit { display: none; }
 
 /* ---------- กล่องตั้งค่า ---------- */
 dialog { margin: auto; padding: 0; width: min(34rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); color: inherit; overflow: hidden; }
@@ -316,15 +324,16 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
 
 /* ---------- จอแนวตั้ง ---------- */
 @media (max-aspect-ratio: 21/20) {
-  .desk { grid-template: none / minmax(0, 34rem); justify-content: center; align-content: start; gap: 1.2rem; overflow-y: auto; padding-top: 47vh; padding-bottom: 2rem; user-select: none; }
-  [data-screen="result"] .desk { padding-top: 41vh; }
+  .desk { grid-template: none / minmax(0, 34rem); justify-content: center; align-content: start; gap: 1.2rem; overflow-y: auto; padding-top: calc(47 * var(--vh)); padding-bottom: 2rem; user-select: none; }
+  [data-screen="result"] .desk { padding-top: calc(41 * var(--vh)); }
   .title { position: absolute; top: max(12px, .7rem); left: 0; right: 0; pointer-events: none; }
-  .title svg { height: 14vh; width: auto; max-width: 74vw; margin: 0 auto; }
+  .title svg { height: calc(14 * var(--vh)); width: auto; max-width: 74vw; margin: 0 auto; }
   .board { grid-column: 1; max-height: none; }
   .card dl { order: 1; margin-top: 1.1rem; } /* ปุ่มอยู่เหนือสถิติ จะได้ไม่ต้องเลื่อนจอ */
   .join { padding: .9rem 1.2rem 1rem; }
-  .tools { flex-direction: column; top: 20vh; bottom: auto; right: max(12px, .8rem); }
+  .tools { flex-direction: column; top: calc(20 * var(--vh)); bottom: auto; right: max(12px, .8rem); }
   .sign { top: calc(var(--gap) * .6 + 4.6rem); width: calc(100vw - 2 * max(12px, .8rem)); max-width: 38rem; padding: .75rem; }
+  [data-test][data-compact] .sign { top: calc(var(--gap) * .6 + 2.9rem); } /* มีบรรทัดชื่อไมค์เพิ่ม ขยับขึ้นไม่ให้บังชื่อท่า */
   .sign::before { inset: .18rem; border-width: .38rem; }
   .big { font-size: 1.95rem; }
   [data-compact] .paper { padding: .2rem .7rem .6rem .9rem; }
@@ -355,7 +364,13 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
 /* จอเตี้ย เช่นมือถือแนวนอน */
 @media (max-height: 460px) and (min-aspect-ratio: 21/20) {
   .title svg { width: 74%; margin: 0 auto; }
+  #game { --hud: clamp(24vw, 13.4rem, 28.5vw); }
+  .hud { width: var(--hud); gap: 0 .6rem; }
+  .tally { padding: .2rem .7rem .35rem .8rem; }
+  .sum { font-size: min(1.8rem, 3.45vw); } /* คะแนน 5 หลักต้องอยู่ในช่องบนจอเล็กสุด */
   .sign { top: 10px; padding: .6rem; }
+  /* ระหว่างเล่น ป้ายใช้ที่ว่างทั้งหมดระหว่างหอวัดเสียง (กว้างตามความสูงจอ) กับช่องคะแนน */
+  [data-compact] .sign { left: calc(15.5vw + 14.4 * var(--vh) + 10px); right: calc(var(--hud) + var(--gap) + 12px); width: auto; max-width: 31rem; margin: 0 auto; translate: none; }
   .sign::before { inset: .12rem; border-width: .34rem; }
   #game:not([data-compact]) .sign { width: 60vw; } /* ช่วงตั้งเสียงไม่มีหอกับคะแนน ป้ายกว้างได้ ไม่ต้องสูงจนบังน้องหมา */
   [data-compact] .paper { padding: .1rem .7rem .45rem 1rem; gap: .1rem .8rem; }
@@ -365,8 +380,8 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
   [data-compact] .bar, [data-compact] .hint { height: 1.7rem; }
   [data-compact] .hint { font-size: 1.05rem; line-height: 1.6rem; }
   #game:is([data-phase="command"], [data-phase="trick"], [data-step="count"]) .big { font-size: 3rem; }
-  .clock { width: 5rem; height: 5rem; }
-  .clock b { font-size: 2.6rem; }
+  .clock { width: 4.2rem; height: 4.2rem; }
+  .clock b { font-size: 2.2rem; }
   .clock span, .combo span { display: none; }
   .join .pitch { display: none; }
   .join { padding: .7rem 1rem .8rem; gap: .35rem; }
@@ -408,6 +423,7 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
         <input id="name" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" maxlength="60" aria-describedby="name-error">
         <p class="error" id="name-error" role="alert"></p>
         <button class="btn primary" type="submit">ขึ้นเวที</button>
+        <button class="btn small" type="button" id="test-mic">ทดสอบไมค์</button>
         <p class="note">เสียงวิเคราะห์ในเครื่องนี้เท่านั้น ไม่อัดและไม่ส่งออก</p>
       </form>
     </section>
@@ -627,6 +643,9 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     for (let i = 0; i < x.length; i++) sum += x[i] * x[i];
     return Math.sqrt(sum / x.length);
   };
+
+  // ความยาวแถบความดัง 0-1 คิดเป็นเดซิเบลให้ใกล้กับที่หูได้ยิน: -60 dB = 0, -10 dB = 1
+  MHD.loudness = (level) => Math.min(1, Math.max(0, (20 * Math.log10(level) + 60) / 50));
 
   MHD.semitones = (hz, base) => 12 * Math.log2(hz / base);
 
@@ -1071,17 +1090,17 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
   MHD.createMic = ({ onUnplugged } = {}) => {
     let stream = null;
     let nodes = [];
-    let analyser = null;
-    let raw = null;
+    let ears = []; // ตัวอ่านคลื่นของช่องซ้ายและขวา
     let out = null;
     let step = 1;
     let rate = 48000;
     let ticket = 0;
+    let nudged = 0;
 
     const close = () => {
       for (const node of nodes) node.disconnect();
       nodes = [];
-      analyser = null;
+      ears = [];
       stream?.getTracks().forEach((t) => {
         t.onended = null;
         t.stop();
@@ -1091,20 +1110,21 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
 
     return {
       get ready() {
-        return !!analyser && stream.getAudioTracks()[0]?.readyState === 'live';
+        return ears.length > 0 && stream.getAudioTracks()[0]?.readyState === 'live';
       },
       get sampleRate() {
         return rate;
       },
-      get deviceId() {
-        return stream?.getAudioTracks()[0]?.getSettings?.().deviceId ?? null;
+      // ชื่อไมค์ที่ใช้อยู่จริง อาจไม่ใช่ตัวที่เลือกไว้ถ้าตัวนั้นไม่ได้เสียบ
+      get label() {
+        return stream?.getAudioTracks()[0]?.label ?? '';
       },
 
-      // คืนเมื่อพร้อมใช้ ถ้าไม่ได้จะ throw Error ที่มี .reason: insecure | denied | missing | busy | unknown
+      // คืนเมื่อพร้อมใช้ ถ้าไม่ได้จะ throw Error ที่มี .reason: insecure | unsupported | denied | missing | busy | unknown
       async open(deviceId) {
         const fail = (reason) => Object.assign(new Error(`microphone: ${reason}`), { reason });
         const audio = MHD.audio();
-        if (!navigator.mediaDevices?.getUserMedia || !audio) throw fail('insecure');
+        if (!navigator.mediaDevices?.getUserMedia || !audio) throw fail(globalThis.isSecureContext ? 'unsupported' : 'insecure');
         close();
         const mine = ++ticket;
         let granted;
@@ -1138,17 +1158,33 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
         const source = audio.createMediaStreamSource(stream);
         const highpass = new BiquadFilterNode(audio, { type: 'highpass', frequency: 60 });
         const lowpass = new BiquadFilterNode(audio, { type: 'lowpass', frequency: 3500 });
-        analyser = new AnalyserNode(audio, { fftSize: 2 ** Math.ceil(Math.log2(audio.sampleRate * 0.04)) });
-        source.connect(highpass).connect(lowpass).connect(analyser);
-        nodes = [source, highpass, lowpass, analyser];
-        raw = new Float32Array(analyser.fftSize);
-        out = new Float32Array(Math.floor(raw.length / step));
+        // ฟังแยกซ้ายขวา: ไมค์สเตอริโอที่สองช่องมาไม่พร้อมกัน ถ้ารวมกันบางโน้ตจะหักล้างจนได้ยินผิด
+        const sides = new ChannelSplitterNode(audio, { numberOfOutputs: 2 });
+        const fftSize = 2 ** Math.ceil(Math.log2(audio.sampleRate * 0.04));
+        source.connect(highpass).connect(lowpass).connect(sides);
+        ears = [0, 1].map((side) => {
+          const node = new AnalyserNode(audio, { fftSize });
+          sides.connect(node, side);
+          return { node, raw: new Float32Array(fftSize) };
+        });
+        nodes = [source, highpass, lowpass, sides];
+        out = new Float32Array(Math.floor(fftSize / step));
       },
 
-      // คลื่นเสียงราว 40 ms ล่าสุด
+      // คลื่นเสียงราว 40 ms ล่าสุดของช่องที่ดังกว่า หรือ null ถ้าระบบเสียงหยุดอยู่
       read() {
-        if (!analyser) return null;
-        analyser.getFloatTimeDomainData(raw);
+        if (!ears.length) return null;
+        if (context.state !== 'running') {
+          // มือถือพักระบบเสียงเองได้ เช่นหลังกล่องถามสิทธิ์หรือเมื่อมีสายเข้า
+          if (performance.now() - nudged > 500) {
+            nudged = performance.now();
+            MHD.audio();
+          }
+          return null;
+        }
+        for (const { node, raw } of ears) node.getFloatTimeDomainData(raw);
+        const [left, right] = ears;
+        const { raw } = MHD.level(right.raw) > MHD.level(left.raw) ? right : left;
         if (step === 1) return raw;
         for (let i = 0; i < out.length; i++) out[i] = raw[i * step];
         return out;
@@ -1977,7 +2013,7 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
       return svg;
     };
     const layers = [layer('far', FAR()), layer('wheel', WHEEL_ART()), layer('stage', STAGE())];
-    const actors = layer('actors', `<g data-slot="waves"></g><g data-slot="dog"></g><g data-slot="tower">${TOWER()}</g><g data-slot="fx"></g>${CROWD}`);
+    const actors = layer('actors', `<g data-slot="waves"></g><g data-slot="popups"></g><g data-slot="dog"></g><g data-slot="tower">${TOWER()}</g><g data-slot="fx"></g>${CROWD}`);
     layers.push(actors);
     // ชิงช้าเป็นชั้นเล็กเท่าตัวเอง browser จะได้หมุนโดยไม่ต้องวาดทั้งจอใหม่
     const [wheel] = layers.splice(1, 1);
@@ -2065,19 +2101,26 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
       }
     };
     const popups = [];
-    // ป้ายคะแนนลอยข้างน้องหมา จอแคบใช้ที่ว่างเหนือหัวแทน จะได้ไม่บังท่า
-    const spot = () => {
-      const roomy = place.dogX + 420 * place.dogScale < cam.x + cam.w;
-      return roomy ? [place.dogX + 325 * place.dogScale, FLOOR - 270 * place.dogScale, 1] : [cam.x + cam.w * 0.66, FLOOR - 408, 0.78];
+    const popupSlot = slot('popups'); // อยู่หลังน้องหมา ชื่อท่าจะได้ไม่บังตัว
+    // [x, y, ขนาด, ลอยขึ้นเร็วแค่ไหน] ลอยข้างน้องหมา จอแคบใช้ที่ว่างเหนือหัวแทน ชิดใต้ป้ายคำสั่ง (under = ขอบล่างของป้าย หน่วย px)
+    const spot = (under) => {
+      if (place.dogX + 420 * place.dogScale < cam.x + cam.w) return [place.dogX + 325 * place.dogScale, FLOOR - 270 * place.dogScale, 1, 46];
+      const y = cam.bottom - (size.h - under) * (cam.w / size.w) + 104;
+      return [cam.x + cam.w * 0.66, Math.min(y, FLOOR - 360), 0.78, 16];
     };
-    const popup = (big, small, color) => {
-      const [x, y, size] = spot();
-      const g = el('g', fxSlot, { 'text-anchor': 'middle', 'paint-order': 'stroke', stroke: '#4a0a1c', 'stroke-linejoin': 'round' });
+    const popup = (big, small, color, under) => {
+      const [middle, y, most, rise] = spot(under);
+      const g = el('g', popupSlot, { 'text-anchor': 'middle', 'paint-order': 'stroke', stroke: '#4a0a1c', 'stroke-linejoin': 'round' });
       const a = el('text', g, { 'font-family': 'Pattaya', 'font-size': 92, fill: color, 'stroke-width': 18 });
       a.textContent = big;
       const b = el('text', g, { y: 58, 'font-family': 'Mitr', 'font-weight': 600, 'font-size': 48, fill: '#fff', 'stroke-width': 14 });
       b.textContent = small;
-      popups.push({ g, x, y, size, age: 0 });
+      // ชื่อยาวบนจอแคบ: ย่อและเลื่อนให้อยู่ระหว่างหอวัดเสียงกับขอบจอ
+      const wide = a.getBBox().width + 20;
+      const [left, right] = [cam.x + 140, cam.x + cam.w - 8];
+      const size = Math.min(most, (right - left) / wide);
+      const x = clamp(middle, left + (wide * size) / 2, right - (wide * size) / 2);
+      popups.push({ g, x, y, size, rise, age: 0 });
     };
 
     const stage = {
@@ -2107,9 +2150,9 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
         return altitude;
       },
       popup,
-      sparkle(colors) {
-        const [x, y] = spot();
-        burst(x, y, { n: 16, speed: 460, colors });
+      sparkle(under) {
+        const [x, y] = spot(under);
+        burst(x, y, { n: 16, speed: 460 });
         burst(place.dogX, FLOOR - 10, { n: 8, speed: 220, size: 6, colors: ['#ffe9c4', '#d9a066'], up: 60, life: 0.5 });
       },
       dust() {
@@ -2186,7 +2229,7 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
             continue;
           }
           const pop = p.age < 0.16 ? 0.5 + (p.age / 0.16) * 0.62 : 1.12 - Math.min(0.12, (p.age - 0.16) * 1.2);
-          p.g.setAttribute('transform', `translate(${p.x} ${(p.y - p.age * 46).toFixed(1)}) scale(${(pop * p.size).toFixed(3)})`);
+          p.g.setAttribute('transform', `translate(${p.x} ${(p.y - p.age * p.rise).toFixed(1)}) scale(${(pop * p.size).toFixed(3)})`);
           p.g.setAttribute('opacity', clamp((1.25 - p.age) * 4, 0, 1).toFixed(2));
         }
       },
@@ -2245,17 +2288,22 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   // เปิดเป็น Artifact บน claude.ai: การขอไมค์ต่างจากเปิดหน้านี้ตรงๆ
   const framed = window.self !== window.top;
+  const handheld = matchMedia('(pointer: coarse)').matches; // มือถือหรือแท็บเล็ต
+  const inApp = /\bLine\/|FBAN|FBAV|Instagram/.test(navigator.userAgent); // เปิดลิงก์จากในแอปแชต ซึ่งมักไม่ให้ใช้ไมค์
   const TIER_COLOR = ['', '#8cc9ff', '#7de8cf', '#ffd84a', '#ffb27a', '#ff9db8'];
   const GRADE = { perfect: 'นิ่งเป๊ะ', good: 'เยี่ยม', ok: 'ผ่าน' };
 
   let screen = 'home'; // home | tune | play | result
   let step = ''; // ของหน้า tune: ask | quiet | voice | free | count | error
+  let testing = false; // ทดสอบไมค์: ขั้นตอนเดียวกับตั้งเสียง แต่ไม่มีชื่อ คะแนน และเสียงเอฟเฟกต์
   let player = '';
   let tuner = null;
   let round = null;
   let turn = 0; // เพิ่มทุกครั้งที่เริ่มหรือเลิก กันผลของการขอไมค์ที่มาช้า
   let free = null;
   let count = null;
+  let volume = 0;
+  let asleep = 0; // ระบบเสียงของ browser หยุดมานานเท่าไร (วินาที)
   let shownScore = 0;
   let party = 0;
   let nextSpark = 0;
@@ -2271,24 +2319,66 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     // live = มีหอวัดเสียงและป้ายเตี้ย เพราะน้องหมาต้องมีที่ทำท่า, talk = ยังคุยเรื่องไมค์อยู่
     const live = name === 'play' || nextStep === 'free' || nextStep === 'count';
     game.toggleAttribute('data-compact', live);
+    game.toggleAttribute('data-test', testing);
+    text($('quit'), testing ? 'เลิกทดสอบ' : 'เลิกเล่น');
     stage.setShot(live ? 'live' : name === 'tune' ? 'talk' : name);
     mic.listen(name === 'tune' || name === 'play');
     text($('count'), '');
+    keepAwake();
   };
 
-  const sign = ({ label = '', big = '', tier = 0, hint = '' }) => {
+  // ผู้เล่นไม่ได้แตะจอทั้งตา มือถือจะดับจอเองถ้าไม่ขอไว้ หน้าแรกปล่อยให้ดับตามปกติ
+  const awake = { lock: null, asking: false };
+  const keepAwake = async () => {
+    if (screen === 'home') {
+      awake.lock?.release().catch(() => {});
+      awake.lock = null;
+      return;
+    }
+    if (awake.asking || document.hidden || (awake.lock && !awake.lock.released)) return;
+    awake.asking = true;
+    try {
+      awake.lock = await navigator.wakeLock.request('screen');
+    } catch {
+      // browser ไม่รองรับหรือไม่ยอม เล่นได้ตามปกติ
+    }
+    awake.asking = false;
+    if (screen === 'home') keepAwake(); // กลับหน้าแรกไปก่อนได้คำตอบ
+  };
+
+  const sign = ({ label = '', big = '', tier = 0, note, hint = '' }) => {
     $('sign').dataset.tier = tier;
     text($('sign-label'), label);
     text($('sign-big'), big);
     const t = MHD.TIERS[tier - 1];
     text($('sign-chip'), t ? `เสียง${t.name}` : '');
-    text($('sign-points'), t ? `${t.points} คะแนน` : '');
+    text($('sign-points'), note ?? (t ? `${t.points} คะแนน` : ''));
     $('sign-meta').hidden = !t;
     text($('sign-hint'), hint);
+    const shown = [big, tier, step, game.dataset.phase].join();
+    if (shown !== fitted) fit(shown);
   };
+  // ชื่อท่ายาวบนจอแคบ: ย่อตัวอักษรให้พอดีช่อง ไม่ชนป้ายระดับเสียง
+  let fitted = '';
+  const fit = (shown) => {
+    fitted = shown;
+    const big = $('sign-big');
+    big.style.fontSize = '';
+    const k = big.clientWidth / big.scrollWidth;
+    if (k < 1) big.style.fontSize = `${(parseFloat(getComputedStyle(big).fontSize) * k * 0.98).toFixed(1)}px`;
+  };
+  const signBottom = () => $('sign').getBoundingClientRect().bottom;
   const bar = (k) => {
     $('sign-bar').firstElementChild.style.transform = `scaleX(${clamp(k, 0, 1).toFixed(3)})`;
   };
+  // ทดสอบไมค์: แถบเป็นความดังสดๆ และมีขีดบอกว่าดังแค่ไหนเกมถึงจะได้ยิน
+  const meter = (dt, sound) => {
+    const goal = sound ? MHD.loudness(sound.level) : 0;
+    volume += (goal - volume) * (1 - Math.exp(-dt * (goal > volume ? 30 : 8)));
+    bar(volume);
+    $('sign-bar').style.setProperty('--gate', MHD.loudness(tracker.threshold).toFixed(3));
+  };
+  const tapHint = () => (asleep > 1 ? 'แตะหน้าจอเพื่อเริ่มฟังเสียง' : null);
   const buttons = (main, side) => {
     for (const [id, label] of [['act-main', main], ['act-side', side]]) {
       $(id).hidden = !label;
@@ -2325,6 +2415,7 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     free = null;
     count = null;
     party = 0;
+    testing = false;
     dog.setMode('idle');
     go('home');
     renderBoard();
@@ -2347,6 +2438,12 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     startTune();
   });
   $('name').addEventListener('input', () => text($('name-error'), ''));
+  $('test-mic').addEventListener('click', () => {
+    testing = true;
+    text($('name-error'), '');
+    save({ pending: MHD.cleanName($('name').value) });
+    startTune();
+  });
 
   // ---------- ตั้งเสียง ----------
   const startTune = async () => {
@@ -2354,13 +2451,14 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     round = null;
     tuner = null;
     dog.setMode('idle');
+    $('name').blur(); // เก็บแป้นพิมพ์ของมือถือ
     MHD.audio();
     if (!mic.ready) {
       go('tune', 'ask');
       sign({
         label: 'ขอใช้ไมโครโฟน',
         big: 'กดอนุญาตให้ใช้ไมค์',
-        hint: framed ? 'ครั้งแรกหน้าจะโหลดใหม่ 1 รอบ ให้กด "ขึ้นเวที" อีกที' : 'browser จะถามหนึ่งครั้ง เลือก "อนุญาต" แล้วเริ่มได้เลย',
+        hint: framed ? `ครั้งแรกหน้าจะโหลดใหม่ 1 รอบ ให้กด "${testing ? 'ทดสอบไมค์' : 'ขึ้นเวที'}" อีกที` : 'browser จะถามหนึ่งครั้ง เลือก "อนุญาต" แล้วเริ่มได้เลย',
       });
       buttons();
       try {
@@ -2379,19 +2477,29 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     go('tune', 'quiet');
     buttons();
     bar(0);
+    volume = 0;
+    asleep = 0;
   };
 
   const MIC_HELP = {
     denied: ['ยังใช้ไมค์ไม่ได้', framed
       ? 'ถ้าไม่มีกล่องถามขึ้นมา ให้เปิดลิงก์นี้ด้วย Chrome หรือ Edge บนคอมพิวเตอร์ แล้วกด "อนุญาต"'
+      : handheld
+      ? 'โหลดหน้านี้ใหม่แล้วเลือก "อนุญาต" ถ้าไม่ถามอีก ให้เปิดสิทธิ์ไมโครโฟนในการตั้งค่าของ browser'
       : 'browser ยังไม่ได้รับอนุญาต กดรูปไมค์หรือรูปแม่กุญแจข้างช่องที่อยู่เว็บ เลือก "อนุญาต" แล้วกด "ลองใหม่"'],
     missing: ['ไม่พบไมโครโฟน', 'เสียบไมค์หรือหูฟังที่มีไมค์ แล้วกด "ลองใหม่"'],
     busy: ['ไมค์ไม่ตอบสนอง', 'อาจมีโปรแกรมอื่นใช้อยู่ ปิดโปรแกรมประชุมหรือโปรแกรมอัดเสียง แล้วกด "ลองใหม่"'],
-    insecure: ['หน้านี้ใช้ไมค์ไม่ได้', 'เปิดเกมด้วย Chrome หรือ Edge จากไฟล์ในเครื่อง หรือจากลิงก์ที่ขึ้นต้นด้วย https'],
-    unplugged: ['ไมค์หลุด', 'ตานี้ไม่นับคะแนน เสียบไมค์กลับเข้าไป แล้วกด "ลองใหม่"'],
+    insecure: ['หน้านี้ใช้ไมค์ไม่ได้', handheld
+      ? 'มือถือและแท็บเล็ตต้องเปิดเกมจากลิงก์ที่ขึ้นต้นด้วย https'
+      : 'เปิดเกมด้วย Chrome หรือ Edge จากไฟล์ในเครื่อง หรือจากลิงก์ที่ขึ้นต้นด้วย https'],
+    unsupported: ['browser นี้ใช้ไมค์ไม่ได้', `เปิดลิงก์นี้ใน ${handheld ? 'Safari หรือ Chrome' : 'Chrome หรือ Edge'} แทน`],
+    unplugged: handheld
+      ? ['ไมค์หยุดทำงาน', 'อาจมีสายเข้าหรือแอปอื่นใช้ไมค์อยู่ กด "ลองใหม่"']
+      : ['ไมค์หลุด', 'เสียบไมค์กลับเข้าไป แล้วกด "ลองใหม่"'],
     unknown: ['เปิดไมค์ไม่สำเร็จ', 'ลองเลือกไมค์ตัวอื่นในหน้าตั้งค่า หรือปิดแล้วเปิด browser ใหม่'],
   };
   const micError = (reason) => {
+    const lost = screen === 'play' ? 'ตานี้ไม่นับคะแนน ' : '';
     turn++;
     round = null;
     tuner = null;
@@ -2400,8 +2508,8 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     dog.setMode('idle');
     dog.play('puzzled', 1.4);
     go('tune', 'error');
-    const [big, hint] = MIC_HELP[reason] ?? MIC_HELP.unknown;
-    sign({ label: 'ไมโครโฟน', big, hint });
+    const [big, hint] = MIC_HELP[inApp && reason !== 'unplugged' ? 'unsupported' : reason] ?? MIC_HELP.unknown;
+    sign({ label: 'ไมโครโฟน', big, hint: lost + hint });
     buttons('ลองใหม่', 'กลับหน้าแรก');
   };
 
@@ -2409,20 +2517,23 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     const s = tuner.state;
     if (step !== 'free') {
       if (s.step === 'ready') {
-        sfx.play('tuned');
-        free = { tier: null, hold: 0, last: null, rest: 0.5 };
+        if (!testing) sfx.play('tuned');
+        free = { tier: null, hold: 0, last: null, rest: 0.5, heard: 0, hz: 0 };
         go('tune', 'free');
-        buttons('เริ่มเล่น', 'ตั้งเสียงใหม่');
+        if (testing) buttons('เสร็จแล้ว', 'ทดสอบใหม่');
+        else buttons('เริ่มเล่น', 'ตั้งเสียงใหม่');
         bar(0);
       } else {
         if (step !== s.step) go('tune', s.step);
-        bar(s.progress);
-        if (s.step === 'quiet') sign({ label: 'ตั้งเสียง 1 จาก 2', big: 'เงียบแป๊บนึง', hint: s.hint === 'hush' ? 'ยังได้ยินเสียงอยู่ ขอเงียบก่อน' : 'กำลังวัดเสียงรอบตัว' });
+        if (testing) meter(dt, sound);
+        else bar(s.progress);
+        const title = testing ? 'ทดสอบไมค์' : 'ตั้งเสียง';
+        if (s.step === 'quiet') sign({ label: `${title} 1 จาก 2`, big: 'เงียบแป๊บนึง', hint: tapHint() ?? (s.hint === 'hush' ? 'ยังได้ยินเสียงอยู่ ขอเงียบก่อน' : 'กำลังวัดเสียงรอบตัว') });
         else {
           sign({
-            label: 'ตั้งเสียง 2 จาก 2',
+            label: `${title} 2 จาก 2`,
             big: 'พูด "อาาา" ด้วยเสียงปกติ',
-            hint: { speak: 'ยังไม่ได้ยินเสียง ลองดังขึ้นหรือขยับเข้าใกล้ไมค์', noisy: 'รอบตัวเสียงดัง เอาไมค์จ่อปากแล้วลากเสียงให้ดังขึ้น', steady: 'เสียงยังแกว่ง ลากระดับเดียว นิ่งๆ' }[s.hint] ?? 'ลากยาวๆ สบายๆ เหมือนตอนคุย',
+            hint: tapHint() ?? { speak: 'ยังไม่ได้ยินเสียง ลองดังขึ้นหรือขยับเข้าใกล้ไมค์', noisy: 'รอบตัวเสียงดัง เอาไมค์จ่อปากแล้วลากเสียงให้ดังขึ้น', steady: 'เสียงยังแกว่ง ลากระดับเดียว นิ่งๆ' }[s.hint] ?? (testing ? 'ลากยาวๆ ให้แถบความดังเลยขีด' : 'ลากยาวๆ สบายๆ เหมือนตอนคุย'),
           });
         }
         return;
@@ -2443,12 +2554,28 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
       free.rest = C.trick;
       free.hold = 0;
       dog.play(trick.id);
-      stage.popup(trick.name, `เสียง${free.tier.name}`, TIER_COLOR[free.tier.id]);
-      sfx.play('trick', { tier: free.tier.id, id: trick.id });
+      stage.popup(trick.name, `เสียง${free.tier.name}`, TIER_COLOR[free.tier.id], signBottom());
+      if (!testing) sfx.play('trick', { tier: free.tier.id, id: trick.id });
     }
     stage.setTarget(free.tier?.id ?? 0);
+    if (testing) return showTest(dt, sound);
     bar(free.hold / C.hold);
-    sign({ big: 'ลองเสียงดูก่อน', tier: free.tier?.id ?? 0, hint: free.tier ? 'ค้างไว้ครึ่งวินาที' : 'ค้างเสียงต่ำหรือสูง น้องหมาจะทำท่า' });
+    sign({ big: 'ลองเสียง', tier: free.tier?.id ?? 0, hint: free.tier ? 'ค้างไว้ครึ่งวินาที' : 'ค้างเสียงต่ำหรือสูง น้องหมาจะทำท่า' });
+  };
+
+  // ผลทดสอบไมค์: ใช้ไมค์ตัวไหน ได้ยินไหม เสียงอยู่ระดับไหน
+  const showTest = (dt, sound) => {
+    meter(dt, sound);
+    if (sound?.semis != null) Object.assign(free, { heard: 0.6, hz: sound.hz });
+    else free.heard -= dt; // เว้นช่วงหายใจ ข้อความจะได้ไม่กะพริบ
+    const heard = free.heard > 0;
+    sign({
+      label: `ไมค์: ${mic.label || 'ไมค์หลักของเครื่อง'}`,
+      big: 'ไมค์ใช้ได้',
+      tier: free.tier?.id ?? 0,
+      note: free.hz ? `โน้ต ${MHD.noteName(free.hz)}` : '',
+      hint: tapHint() ?? (heard ? 'ได้ยินชัด' : tuner.state.noise > C.noisyLevel ? 'รอบตัวเสียงดัง เอาไมค์จ่อปาก' : 'ลองไล่เสียงต่ำไปสูง'),
+    });
   };
 
   // ---------- นับถอยหลัง ----------
@@ -2517,8 +2644,8 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
       const tier = cmd.tier.id;
       dog.play(cmd.trick.id);
       sfx.play('trick', { tier, id: cmd.trick.id, perfect: grade === 'perfect' });
-      stage.popup(`+${fmt(gained)}`, GRADE[grade], TIER_COLOR[tier]);
-      stage.sparkle();
+      stage.popup(`+${fmt(gained)}`, GRADE[grade], TIER_COLOR[tier], signBottom());
+      stage.sparkle(signBottom());
       if (tier === 5) stage.ring();
       showUpcoming();
     },
@@ -2551,7 +2678,7 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     const s = round.state;
     if (s.phase === 'command') {
       bar(s.hold / C.hold);
-      text($('sign-hint'), { silent: `เปล่งเสียง${s.cmd.tier.name}`, low: 'สูงขึ้นอีก', high: 'ต่ำลงหน่อย', in: 'ดีมาก ค้างไว้' }[s.hint]);
+      text($('sign-hint'), tapHint() ?? { silent: `เปล่งเสียง${s.cmd.tier.name}`, low: 'สูงขึ้นอีก', high: 'ต่ำลงหน่อย', in: 'ดีมาก ค้างไว้' }[s.hint]);
     } else if (s.phase === 'show') {
       const height = clamp((semis ?? 0) / C.showCap, 0, 1);
       bar(height);
@@ -2616,7 +2743,7 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
   });
 
   // ---------- ปุ่ม ----------
-  $('act-main').addEventListener('click', () => (step === 'free' ? startCount() : startTune()));
+  $('act-main').addEventListener('click', () => (step !== 'free' ? startTune() : testing ? goHome() : startCount()));
   $('act-side').addEventListener('click', () => (step === 'free' ? startTune() : goHome()));
   $('quit').addEventListener('click', async () => {
     const mine = turn;
@@ -2702,7 +2829,7 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
   let sound = null;
 
   const hears = () => {
-    if (screen === 'tune') return !!tuner && (step === 'quiet' || step === 'voice' || (step === 'free' && free.rest <= 0));
+    if (screen === 'tune') return !!tuner && (step === 'quiet' || step === 'voice' || (step === 'free' && (testing || free.rest <= 0)));
     return screen === 'play' && !!round?.listening;
   };
 
@@ -2724,7 +2851,8 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     } else if ((sinceRead += dt) >= 0.014) {
       const samples = mic.read();
       const tuning = screen === 'tune' && step !== 'free';
-      if (samples) sound = tuning ? tuner.push(sinceRead, samples, mic.sampleRate) : tracker.push(samples, mic.sampleRate);
+      sound = !samples ? null : tuning ? tuner.push(sinceRead, samples, mic.sampleRate) : tracker.push(samples, mic.sampleRate);
+      asleep = samples ? 0 : asleep + sinceRead;
       sinceRead = 0;
     }
 
@@ -2759,10 +2887,17 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
     stage.tick(dt, { semis, level: loud, altitude: height, aside: dog.x });
   };
 
-  new ResizeObserver(([entry]) => stage.resize(entry.contentRect.width, entry.contentRect.height)).observe($('world'));
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && mic.ready) MHD.audio();
-  });
+  new ResizeObserver(([entry]) => {
+    stage.resize(entry.contentRect.width, entry.contentRect.height);
+    fit(fitted);
+  }).observe($('world'));
+  // กลับมาที่หน้านี้: จอที่ขอให้ติดไว้ถูกยกเลิกไปแล้ว และบางเครื่องยอมให้เสียงกับจอเริ่มใหม่เฉพาะตอนมีคนแตะ
+  const wake = () => {
+    if (document.hidden) return;
+    if (mic.ready) MHD.audio();
+    keepAwake();
+  };
+  for (const type of ['touchend', 'click', 'visibilitychange']) document.addEventListener(type, wake);
 
   setSound(settings.sound !== false);
   const returning = MHD.cleanName(settings.pending);

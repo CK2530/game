@@ -26,10 +26,12 @@
   --t4: #d2500d;
   --t5: #c9163e;
   --gap: max(16px, 1.3rem);
+  --vh: 1vh;
 }
+@supports (height: 1dvh) { :root { --vh: 1dvh; } } /* ความสูงที่เห็นจริง ไม่รวมแถบเครื่องมือของ Safari */
 
 /* ทุกขนาดคิดเป็น rem จึงโตตามจอ: จอโปรเจกเตอร์อ่านได้จากไกล */
-html { font-size: clamp(14px, min(1.3vw, 2.3vh), 56px); background: var(--night); }
+html { font-size: clamp(14px, min(1.3vw, 2.3vh), 56px); background: var(--night); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (max-aspect-ratio: 21/20) { html { font-size: clamp(15px, min(4.2vw, 2vh), 40px); } }
 
 * { box-sizing: border-box; margin: 0; }
@@ -90,6 +92,7 @@ button, input, select { font: inherit; color: inherit; }
 .join .pitch { font-weight: 600; color: var(--red); font-size: 1.15rem; line-height: 1.45; text-align: center; margin-bottom: .3rem; }
 .join label, .body > label { font-weight: 600; }
 .join .btn { font-size: 1.6rem; min-height: max(48px, 3.7rem); margin-top: .35rem; }
+.join .btn.small { font-size: 1.1rem; min-height: 44px; margin-top: .1rem; }
 .join .note { text-align: center; margin-top: .4rem; }
 input, select { width: 100%; min-height: max(44px, 3rem); padding: .3rem .9rem; font-size: max(16px, 1.35rem); background: #fff; border: .14rem solid #b98a6a; border-radius: .7rem; user-select: text; -webkit-user-select: text; }
 select { font-size: max(16px, 1.1rem); }
@@ -146,6 +149,10 @@ select { font-size: max(16px, 1.1rem); }
 .bar i { display: block; height: 100%; width: 100%; background: var(--tier); transform-origin: 0 50%; transform: scaleX(0); }
 .hint { margin-top: .4rem; min-height: 1.5em; font-size: 1.15rem; text-wrap: balance; }
 [data-step="ask"] .bar, [data-step="error"] .bar { display: none; }
+/* ทดสอบไมค์: ขีดบนแถบความดัง ดังเลยขีดเกมถึงจะได้ยิน */
+[data-test] .bar { position: relative; }
+[data-test]:is([data-step="voice"], [data-step="free"]) .bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--gate, 0) * 100%); width: .24rem; background: var(--ink); }
+[data-test][data-compact] .bar::after { background: #fff; box-shadow: 0 0 0 .1rem #2b120c; }
 #game:not([data-compact]) .meta { display: none; }
 
 /* ตอนน้องหมาทำท่า ป้ายต้องเตี้ยพอไม่บัง: ชื่อท่า | ระดับเสียง แล้วแถบที่มีคำแนะนำซ้อนอยู่ */
@@ -157,6 +164,7 @@ select { font-size: max(16px, 1.1rem); }
 [data-compact] .hint { position: relative; font-weight: 600; font-size: 1.25rem; line-height: 2rem; text-align: center; color: #fff; text-shadow: 0 0 .2rem #2b120c, .1rem .1rem 0 #2b120c, -.1rem .1rem 0 #2b120c, .1rem -.1rem 0 #2b120c, -.1rem -.1rem 0 #2b120c; }
 #game:is([data-phase="command"], [data-phase="trick"], [data-step="count"]) .big { font-size: 4rem; }
 [data-phase="trick"] .paper { background: #ffefc2; }
+[data-test][data-compact] .label { display: block; grid-area: 3 / 1 / 4 / 3; min-height: 0; font-size: 1rem; line-height: 1.5; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .count { position: absolute; left: 50%; top: 58%; translate: -50% -50%; font-size: 13rem; line-height: 1; white-space: nowrap; color: #fff; text-shadow: .3rem 0 0 var(--red), -.3rem 0 0 var(--red), 0 .3rem 0 var(--red), 0 -.3rem 0 var(--red), .22rem .22rem 0 var(--red), -.22rem .22rem 0 var(--red), .22rem -.22rem 0 var(--red), -.22rem -.22rem 0 var(--red), 0 .8rem 0 rgb(4 20 28 / .5); pointer-events: none; }
 .count:empty { display: none; }
@@ -186,7 +194,7 @@ select { font-size: max(16px, 1.1rem); }
 .actions .primary { font-size: 1.6rem; min-height: max(48px, 3.7rem); padding-inline: 2.6rem; }
 [data-screen="play"] .actions { display: none; }
 .quit { position: absolute; right: var(--gap); bottom: var(--gap); }
-[data-step="error"] .quit { display: none; }
+[data-step="error"] .quit, [data-test][data-step="free"] .quit { display: none; }
 
 /* ---------- กล่องตั้งค่า ---------- */
 dialog { margin: auto; padding: 0; width: min(34rem, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); color: inherit; overflow: hidden; }
@@ -209,15 +217,16 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
 
 /* ---------- จอแนวตั้ง ---------- */
 @media (max-aspect-ratio: 21/20) {
-  .desk { grid-template: none / minmax(0, 34rem); justify-content: center; align-content: start; gap: 1.2rem; overflow-y: auto; padding-top: 47vh; padding-bottom: 2rem; user-select: none; }
-  [data-screen="result"] .desk { padding-top: 41vh; }
+  .desk { grid-template: none / minmax(0, 34rem); justify-content: center; align-content: start; gap: 1.2rem; overflow-y: auto; padding-top: calc(47 * var(--vh)); padding-bottom: 2rem; user-select: none; }
+  [data-screen="result"] .desk { padding-top: calc(41 * var(--vh)); }
   .title { position: absolute; top: max(12px, .7rem); left: 0; right: 0; pointer-events: none; }
-  .title svg { height: 14vh; width: auto; max-width: 74vw; margin: 0 auto; }
+  .title svg { height: calc(14 * var(--vh)); width: auto; max-width: 74vw; margin: 0 auto; }
   .board { grid-column: 1; max-height: none; }
   .card dl { order: 1; margin-top: 1.1rem; } /* ปุ่มอยู่เหนือสถิติ จะได้ไม่ต้องเลื่อนจอ */
   .join { padding: .9rem 1.2rem 1rem; }
-  .tools { flex-direction: column; top: 20vh; bottom: auto; right: max(12px, .8rem); }
+  .tools { flex-direction: column; top: calc(20 * var(--vh)); bottom: auto; right: max(12px, .8rem); }
   .sign { top: calc(var(--gap) * .6 + 4.6rem); width: calc(100vw - 2 * max(12px, .8rem)); max-width: 38rem; padding: .75rem; }
+  [data-test][data-compact] .sign { top: calc(var(--gap) * .6 + 2.9rem); } /* มีบรรทัดชื่อไมค์เพิ่ม ขยับขึ้นไม่ให้บังชื่อท่า */
   .sign::before { inset: .18rem; border-width: .38rem; }
   .big { font-size: 1.95rem; }
   [data-compact] .paper { padding: .2rem .7rem .6rem .9rem; }
@@ -248,7 +257,13 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
 /* จอเตี้ย เช่นมือถือแนวนอน */
 @media (max-height: 460px) and (min-aspect-ratio: 21/20) {
   .title svg { width: 74%; margin: 0 auto; }
+  #game { --hud: clamp(24vw, 13.4rem, 28.5vw); }
+  .hud { width: var(--hud); gap: 0 .6rem; }
+  .tally { padding: .2rem .7rem .35rem .8rem; }
+  .sum { font-size: min(1.8rem, 3.45vw); } /* คะแนน 5 หลักต้องอยู่ในช่องบนจอเล็กสุด */
   .sign { top: 10px; padding: .6rem; }
+  /* ระหว่างเล่น ป้ายใช้ที่ว่างทั้งหมดระหว่างหอวัดเสียง (กว้างตามความสูงจอ) กับช่องคะแนน */
+  [data-compact] .sign { left: calc(15.5vw + 14.4 * var(--vh) + 10px); right: calc(var(--hud) + var(--gap) + 12px); width: auto; max-width: 31rem; margin: 0 auto; translate: none; }
   .sign::before { inset: .12rem; border-width: .34rem; }
   #game:not([data-compact]) .sign { width: 60vw; } /* ช่วงตั้งเสียงไม่มีหอกับคะแนน ป้ายกว้างได้ ไม่ต้องสูงจนบังน้องหมา */
   [data-compact] .paper { padding: .1rem .7rem .45rem 1rem; gap: .1rem .8rem; }
@@ -258,8 +273,8 @@ dialog::backdrop { background: rgb(4 20 28 / .68); }
   [data-compact] .bar, [data-compact] .hint { height: 1.7rem; }
   [data-compact] .hint { font-size: 1.05rem; line-height: 1.6rem; }
   #game:is([data-phase="command"], [data-phase="trick"], [data-step="count"]) .big { font-size: 3rem; }
-  .clock { width: 5rem; height: 5rem; }
-  .clock b { font-size: 2.6rem; }
+  .clock { width: 4.2rem; height: 4.2rem; }
+  .clock b { font-size: 2.2rem; }
   .clock span, .combo span { display: none; }
   .join .pitch { display: none; }
   .join { padding: .7rem 1rem .8rem; gap: .35rem; }

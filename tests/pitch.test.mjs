@@ -48,6 +48,15 @@ test('หยุดเปล่งเสียงแล้วค่าหาย�
   assert.equal(tracker.push(quiet, 48000).semis, null);
 });
 
+test('แถบความดัง: เงียบสนิทได้ 0 เสียงจ่อไมค์ได้เต็ม และเกณฑ์เสียงเบาสุดยังมองเห็น', () => {
+  assert.equal(MHD.loudness(0), 0);
+  assert.equal(MHD.loudness(0.001), 0);
+  assert.equal(MHD.loudness(1), 1);
+  assert.ok(Math.abs(MHD.loudness(0.1) - 0.8) < 1e-9);
+  const gate = MHD.loudness(MHD.CONFIG.minLevel);
+  assert.ok(gate > 0.1 && gate < 0.3, `ขีดอยู่ที่ ${gate}`);
+});
+
 test('แปลง semitone และชื่อโน้ต', () => {
   assert.equal(MHD.semitones(400, 200), 12);
   assert.equal(MHD.noteName(440), 'A4');

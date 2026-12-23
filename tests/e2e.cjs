@@ -1,6 +1,7 @@
 // เล่นจริงใน Chromium จากไฟล์ dist/ma-hu-dee.html โดยใช้ไมค์จำลองที่คุมความถี่ได้ (ต้องมี playwright ในเครื่อง)
 // npm run e2e            ย่อช่วงคำสั่งเหลือ 26 วินาที เสร็จในราว 50 วินาที
 // npm run e2e -- --full  เล่นเต็มเวลาจริง ราว 80 วินาที
+// npm run e2e -- มือถือ    รันเฉพาะกรณีที่ชื่อมีคำนี้
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -8,19 +9,28 @@ const { chromium } = require('playwright');
 
 const GAME = pathToFileURL(path.join(__dirname, '../dist/ma-hu-dee.html')).href;
 const FULL = process.argv.includes('--full');
+const ONLY = process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? '';
 
-// ไมค์จำลอง: คลื่นฟันเลื่อยที่ร้องตามคำสั่งบนจอ คลาดจากกลางเป้าไป offset semitone
-function fakeMic({ base = 170, offset = 0, reject = null } = {}) {
+const COMPUTER = { viewport: { width: 1280, height: 720 } };
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
+// ไมค์จำลอง: คลื่นฟันเลื่อยที่ร้องตามคำสั่งบนจอ คลาดจากกลางเป้าไป offset semitone ช่วงลองเสียงร้องตาม window.hum
+// skew = ช่องขวามาช้ากว่าช่องซ้ายกี่วินาที
+function fakeMic({ base = 170, offset = 0, reject = null, skew = 0 } = {}) {
   let osc;
   let gain;
   window.micReject = reject;
   navigator.mediaDevices.getUserMedia = async () => {
     if (window.micReject) throw new DOMException('test', window.micReject);
-    const audio = new AudioContext();
+    if (window.sleepy) await MHD.audio().suspend(); // มือถือบางเครื่องพักระบบเสียงหลังกล่องถามสิทธิ์
+    const audio = Object.assign(new AudioContext(), { fake: true });
     osc = new OscillatorNode(audio, { type: 'sawtooth', frequency: base });
     gain = new GainNode(audio, { gain: 0 });
     const out = audio.createMediaStreamDestination();
-    osc.connect(gain).connect(out);
+    const sides = new ChannelMergerNode(audio, { numberOfInputs: 2 });
+    osc.connect(gain).connect(sides, 0, 0);
+    gain.connect(new DelayNode(audio, { delayTime: skew })).connect(sides, 0, 1);
+    sides.connect(out);
     osc.start();
     await audio.resume();
     window.micTrack = out.stream.getAudioTracks()[0];
@@ -37,14 +47,15 @@ function fakeMic({ base = 170, offset = 0, reject = null } = {}) {
     const { screen, step, phase } = game.dataset;
     const tier = window.MHD?.TIERS[Number(document.getElementById('sign').dataset.tier) - 1];
     if (screen === 'tune' && step === 'voice') sing(0);
+    else if (screen === 'tune' && step === 'free') sing(window.hum);
     else if (screen === 'play' && phase === 'command' && tier) sing((tier.lo + tier.hi) / 2 + (typeof offset === 'number' ? offset : offset[tier.id]));
     else if (screen === 'play' && phase === 'show') sing(12);
     else sing(null);
   }, 15);
 }
 
-const open = async (browser, mic, before) => {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+const open = async (browser, mic, before, device = COMPUTER) => {
+  const context = await browser.newContext(device);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -57,7 +68,7 @@ const open = async (browser, mic, before) => {
 const at = (page, selector, timeout = 15000) => page.waitForSelector(`#game${selector}`, { state: 'attached', timeout });
 const join = async (page, name) => {
   await page.fill('#name', name);
-  await page.click('#join button');
+  await page.click('#join button[type=submit]');
 };
 const play = async (page, name) => {
   if (!FULL) await page.evaluate(() => (MHD.CONFIG.commandTime = 26));
@@ -111,7 +122,7 @@ const CASES = {
 
   'ไม่ให้สิทธิ์ไมค์: บอกวิธีแก้ ลองใหม่ได้ และชื่อไม่หายเมื่อหน้าโหลดใหม่': async (browser) => {
     const { page, errors } = await open(browser, { reject: 'NotAllowedError' });
-    await page.click('#join button');
+    await page.click('#join button[type=submit]');
     assert.equal(await page.textContent('#name-error'), 'ใส่ชื่อก่อนขึ้นเวที');
     await join(page, 'มะลิ');
     await at(page, '[data-step=error]');
@@ -120,7 +131,7 @@ const CASES = {
     assert.equal(await page.inputValue('#name'), 'มะลิ');
 
     await page.evaluate(() => (window.micReject = 'NotFoundError'));
-    await page.click('#join button');
+    await page.click('#join button[type=submit]');
     await at(page, '[data-step=error]');
     assert.equal(await page.textContent('#sign-big'), 'ไม่พบไมโครโฟน');
     await page.evaluate(() => (window.micReject = null));
@@ -152,6 +163,131 @@ const CASES = {
     await at(page, '[data-screen=home]');
     assert.deepEqual(await rows(page), []);
     assert.deepEqual(errors, []);
+  },
+
+  'ทดสอบไมค์: ไม่ต้องใส่ชื่อ เห็นความดังกับระดับเสียงสดๆ และไม่ขึ้นกระดาน': async (browser) => {
+    // ซ้ายขวาเหลื่อมกันครึ่งคลื่นของโน้ต F#4 พอดี ถ้าเกมรวมสองช่องเข้าด้วยกันจะได้ยินเป็น F#5
+    const { page, errors } = await open(browser, { base: 220, skew: 0.5 / 370 }, null, PHONE);
+    // [ความดัง, ขีด] เป็นสัดส่วนของแถบ
+    const meter = () => page.evaluate(() => {
+      const bar = document.getElementById('sign-bar');
+      return [new DOMMatrix(getComputedStyle(bar.firstElementChild).transform).a, Number(bar.style.getPropertyValue('--gate'))];
+    });
+    await page.tap('#test-mic');
+    await at(page, '[data-test][data-step=voice]');
+    await at(page, '[data-test][data-step=free]');
+    assert.equal(await page.textContent('#sign-big'), 'ไมค์ใช้ได้');
+    assert.match(await page.textContent('#sign-label'), /^ไมค์: ./);
+    await page.waitForFunction(() => document.getElementById('sign-hint').textContent.startsWith('ลองไล่เสียง'));
+    for (let i = 0, [level, gate] = await meter(); level >= gate; i++, [level, gate] = await meter()) {
+      assert.ok(i < 20, `เงียบอยู่แต่แถบเลยขีด ${level} ${gate}`);
+      await page.waitForTimeout(100);
+    }
+
+    for (const [semis, chip, note] of [[-4, 'เสียงต่ำ', 'F3'], [9, 'เสียงสูง', 'F#4'], [14, 'เสียงสูงมาก', 'B4']]) {
+      await page.evaluate((n) => (window.hum = n), semis);
+      await page.waitForFunction(([c, n]) => document.getElementById('sign-chip').textContent === c && document.getElementById('sign-points').textContent === `โน้ต ${n}`, [chip, note], { timeout: 4000 });
+    }
+    // ฟังต่อเนื่องแม้น้องหมากำลังทำท่า ไม่อย่างนั้นแถบจะตกเหมือนไมค์ดับ
+    for (let i = 0; i < 12; i++) {
+      const [loud, mark] = await meter();
+      assert.ok(loud > mark, `ร้องอยู่แต่แถบไม่ถึงขีด ${loud} ${mark}`);
+      await page.waitForTimeout(150);
+    }
+
+    await page.tap('#act-main');
+    await at(page, '[data-screen=home]:not([data-test])');
+    assert.deepEqual(await rows(page), []);
+    // ชื่อที่พิมพ์ค้างไว้ต้องอยู่ และขึ้นเวทีต่อได้ตามปกติ
+    await page.fill('#name', 'มะลิ');
+    await page.tap('#test-mic');
+    await at(page, '[data-test][data-step=free]');
+    await page.tap('#act-main');
+    assert.equal(await page.inputValue('#name'), 'มะลิ');
+    await page.tap('#join button[type=submit]');
+    await at(page, '[data-step=free]:not([data-test])');
+    assert.equal(await page.textContent('#act-main'), 'เริ่มเล่น');
+    assert.deepEqual(errors, []);
+  },
+
+  'มือถือ: ระบบเสียงหยุดหลังกดอนุญาต แตะจอแล้วฟังต่อได้ และจอไม่ดับระหว่างเล่น': async (browser) => {
+    const { page, errors } = await open(browser, { base: 200 }, () => {
+      window.sleepy = true;
+      // ยอมให้เสียงเริ่มเฉพาะระหว่างที่มีคนแตะ
+      let touched = false;
+      const touch = () => {
+        touched = true;
+        setTimeout(() => (touched = false));
+      };
+      for (const type of ['touchend', 'click']) window.addEventListener(type, touch, true);
+      const { resume } = AudioContext.prototype;
+      AudioContext.prototype.resume = function () {
+        return this.fake || touched ? resume.call(this) : new Promise(() => {});
+      };
+      window.locks = 0;
+      Object.defineProperty(navigator, 'wakeLock', {
+        value: {
+          request: async () => {
+            window.locks++;
+            return { released: false, async release() { this.released = true; window.locks--; } };
+          },
+        },
+      });
+    }, PHONE);
+    await page.evaluate(() => (MHD.CONFIG.commandTime = 26));
+    await page.fill('#name', 'ก้อย');
+    await page.tap('#join button[type=submit]');
+    await page.waitForFunction(() => document.getElementById('sign-hint').textContent.startsWith('แตะหน้าจอ'), null, { timeout: 8000 });
+    assert.equal(await page.getAttribute('#game', 'data-step'), 'quiet', 'ยังไม่ได้ยินอะไร ต้องยังไม่ผ่านขั้นวัดเสียงรอบตัว');
+    await page.tap('#sign');
+    await at(page, '[data-step=free]');
+    await page.tap('#act-main');
+    await at(page, '[data-screen=play]');
+    assert.equal(await page.evaluate(() => window.locks), 1);
+    await page.tap('#quit');
+    await page.tap('#confirm-yes');
+    await at(page, '[data-screen=home]');
+    await page.waitForFunction(() => window.locks === 0);
+    assert.deepEqual(errors, []);
+  },
+
+  'browser ในแอปที่ไม่มีไมค์ให้ใช้ หรือไม่ยอมให้ใช้: บอกให้เปิดใน Safari หรือ Chrome': async (browser) => {
+    const LINE = { ...PHONE, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/15.12.1' };
+    const noMic = () => Object.defineProperty(navigator, 'mediaDevices', { value: undefined });
+    await Promise.all([[{}, noMic, PHONE], [{ reject: 'NotAllowedError' }, null, LINE]].map(async ([mic, before, device]) => {
+      const { page, errors } = await open(browser, mic, before, device);
+      await page.tap('#test-mic');
+      await at(page, '[data-step=error]');
+      assert.equal(await page.textContent('#sign-big'), 'browser นี้ใช้ไมค์ไม่ได้');
+      assert.match(await page.textContent('#sign-hint'), /Safari หรือ Chrome/);
+      await page.tap('#act-side');
+      await at(page, '[data-screen=home]');
+      assert.deepEqual(errors, []);
+    }));
+  },
+
+  'มือถือจอเล็ก ตั้งและนอน: ชื่อท่ายาวสุดไม่ชนป้ายระดับเสียง คะแนน 5 หลักไม่ล้นช่อง': async (browser) => {
+    await Promise.all([[320, 568], [640, 360]].map(async ([width, height]) => {
+      const { page, errors } = await open(browser, { base: 180 }, null, { ...PHONE, viewport: { width, height } });
+      await page.evaluate(() => {
+        for (const trick of MHD.TRICKS) trick.name = 'ตีลังกาหลัง';
+        for (const tier of MHD.TIERS) tier.points = 24850;
+      });
+      await play(page, 'ฟ้า');
+      await at(page, '[data-phase=trick]');
+      await page.waitForFunction(() => document.getElementById('hud-score').textContent.length >= 6);
+      const room = await page.evaluate(() => {
+        const box = (id) => document.getElementById(id).getBoundingClientRect();
+        const words = (id) => {
+          const range = document.createRange();
+          range.selectNodeContents(document.getElementById(id));
+          return range.getBoundingClientRect();
+        };
+        return { name: box('sign-meta').left - words('sign-big').right, score: document.querySelector('.tally').getBoundingClientRect().right - words('hud-score').right };
+      });
+      assert.ok(room.name >= 0 && room.score >= 4, `จอ ${width}x${height} ${JSON.stringify(room)}`);
+      assert.deepEqual(errors, []);
+    }));
   },
 
   'จัดการกระดาน: ลบทีละคน ล้างทั้งหมด และถามยืนยันก่อน': async (browser) => {
@@ -195,7 +331,7 @@ const CASES = {
 
 (async () => {
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  const results = await Promise.all(Object.entries(CASES).map(async ([name, run]) => {
+  const results = await Promise.all(Object.entries(CASES).filter(([name]) => name.includes(ONLY)).map(async ([name, run]) => {
     try {
       await run(browser);
       return [name, null];

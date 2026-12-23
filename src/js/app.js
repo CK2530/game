@@ -46,17 +46,22 @@
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   // เปิดเป็น Artifact บน claude.ai: การขอไมค์ต่างจากเปิดหน้านี้ตรงๆ
   const framed = window.self !== window.top;
+  const handheld = matchMedia('(pointer: coarse)').matches; // มือถือหรือแท็บเล็ต
+  const inApp = /\bLine\/|FBAN|FBAV|Instagram/.test(navigator.userAgent); // เปิดลิงก์จากในแอปแชต ซึ่งมักไม่ให้ใช้ไมค์
   const TIER_COLOR = ['', '#8cc9ff', '#7de8cf', '#ffd84a', '#ffb27a', '#ff9db8'];
   const GRADE = { perfect: 'นิ่งเป๊ะ', good: 'เยี่ยม', ok: 'ผ่าน' };
 
   let screen = 'home'; // home | tune | play | result
   let step = ''; // ของหน้า tune: ask | quiet | voice | free | count | error
+  let testing = false; // ทดสอบไมค์: ขั้นตอนเดียวกับตั้งเสียง แต่ไม่มีชื่อ คะแนน และเสียงเอฟเฟกต์
   let player = '';
   let tuner = null;
   let round = null;
   let turn = 0; // เพิ่มทุกครั้งที่เริ่มหรือเลิก กันผลของการขอไมค์ที่มาช้า
   let free = null;
   let count = null;
+  let volume = 0;
+  let asleep = 0; // ระบบเสียงของ browser หยุดมานานเท่าไร (วินาที)
   let shownScore = 0;
   let party = 0;
   let nextSpark = 0;
@@ -72,24 +77,66 @@
     // live = มีหอวัดเสียงและป้ายเตี้ย เพราะน้องหมาต้องมีที่ทำท่า, talk = ยังคุยเรื่องไมค์อยู่
     const live = name === 'play' || nextStep === 'free' || nextStep === 'count';
     game.toggleAttribute('data-compact', live);
+    game.toggleAttribute('data-test', testing);
+    text($('quit'), testing ? 'เลิกทดสอบ' : 'เลิกเล่น');
     stage.setShot(live ? 'live' : name === 'tune' ? 'talk' : name);
     mic.listen(name === 'tune' || name === 'play');
     text($('count'), '');
+    keepAwake();
   };
 
-  const sign = ({ label = '', big = '', tier = 0, hint = '' }) => {
+  // ผู้เล่นไม่ได้แตะจอทั้งตา มือถือจะดับจอเองถ้าไม่ขอไว้ หน้าแรกปล่อยให้ดับตามปกติ
+  const awake = { lock: null, asking: false };
+  const keepAwake = async () => {
+    if (screen === 'home') {
+      awake.lock?.release().catch(() => {});
+      awake.lock = null;
+      return;
+    }
+    if (awake.asking || document.hidden || (awake.lock && !awake.lock.released)) return;
+    awake.asking = true;
+    try {
+      awake.lock = await navigator.wakeLock.request('screen');
+    } catch {
+      // browser ไม่รองรับหรือไม่ยอม เล่นได้ตามปกติ
+    }
+    awake.asking = false;
+    if (screen === 'home') keepAwake(); // กลับหน้าแรกไปก่อนได้คำตอบ
+  };
+
+  const sign = ({ label = '', big = '', tier = 0, note, hint = '' }) => {
     $('sign').dataset.tier = tier;
     text($('sign-label'), label);
     text($('sign-big'), big);
     const t = MHD.TIERS[tier - 1];
     text($('sign-chip'), t ? `เสียง${t.name}` : '');
-    text($('sign-points'), t ? `${t.points} คะแนน` : '');
+    text($('sign-points'), note ?? (t ? `${t.points} คะแนน` : ''));
     $('sign-meta').hidden = !t;
     text($('sign-hint'), hint);
+    const shown = [big, tier, step, game.dataset.phase].join();
+    if (shown !== fitted) fit(shown);
   };
+  // ชื่อท่ายาวบนจอแคบ: ย่อตัวอักษรให้พอดีช่อง ไม่ชนป้ายระดับเสียง
+  let fitted = '';
+  const fit = (shown) => {
+    fitted = shown;
+    const big = $('sign-big');
+    big.style.fontSize = '';
+    const k = big.clientWidth / big.scrollWidth;
+    if (k < 1) big.style.fontSize = `${(parseFloat(getComputedStyle(big).fontSize) * k * 0.98).toFixed(1)}px`;
+  };
+  const signBottom = () => $('sign').getBoundingClientRect().bottom;
   const bar = (k) => {
     $('sign-bar').firstElementChild.style.transform = `scaleX(${clamp(k, 0, 1).toFixed(3)})`;
   };
+  // ทดสอบไมค์: แถบเป็นความดังสดๆ และมีขีดบอกว่าดังแค่ไหนเกมถึงจะได้ยิน
+  const meter = (dt, sound) => {
+    const goal = sound ? MHD.loudness(sound.level) : 0;
+    volume += (goal - volume) * (1 - Math.exp(-dt * (goal > volume ? 30 : 8)));
+    bar(volume);
+    $('sign-bar').style.setProperty('--gate', MHD.loudness(tracker.threshold).toFixed(3));
+  };
+  const tapHint = () => (asleep > 1 ? 'แตะหน้าจอเพื่อเริ่มฟังเสียง' : null);
   const buttons = (main, side) => {
     for (const [id, label] of [['act-main', main], ['act-side', side]]) {
       $(id).hidden = !label;
@@ -126,6 +173,7 @@
     free = null;
     count = null;
     party = 0;
+    testing = false;
     dog.setMode('idle');
     go('home');
     renderBoard();
@@ -148,6 +196,12 @@
     startTune();
   });
   $('name').addEventListener('input', () => text($('name-error'), ''));
+  $('test-mic').addEventListener('click', () => {
+    testing = true;
+    text($('name-error'), '');
+    save({ pending: MHD.cleanName($('name').value) });
+    startTune();
+  });
 
   // ---------- ตั้งเสียง ----------
   const startTune = async () => {
@@ -155,13 +209,14 @@
     round = null;
     tuner = null;
     dog.setMode('idle');
+    $('name').blur(); // เก็บแป้นพิมพ์ของมือถือ
     MHD.audio();
     if (!mic.ready) {
       go('tune', 'ask');
       sign({
         label: 'ขอใช้ไมโครโฟน',
         big: 'กดอนุญาตให้ใช้ไมค์',
-        hint: framed ? 'ครั้งแรกหน้าจะโหลดใหม่ 1 รอบ ให้กด "ขึ้นเวที" อีกที' : 'browser จะถามหนึ่งครั้ง เลือก "อนุญาต" แล้วเริ่มได้เลย',
+        hint: framed ? `ครั้งแรกหน้าจะโหลดใหม่ 1 รอบ ให้กด "${testing ? 'ทดสอบไมค์' : 'ขึ้นเวที'}" อีกที` : 'browser จะถามหนึ่งครั้ง เลือก "อนุญาต" แล้วเริ่มได้เลย',
       });
       buttons();
       try {
@@ -180,19 +235,29 @@
     go('tune', 'quiet');
     buttons();
     bar(0);
+    volume = 0;
+    asleep = 0;
   };
 
   const MIC_HELP = {
     denied: ['ยังใช้ไมค์ไม่ได้', framed
       ? 'ถ้าไม่มีกล่องถามขึ้นมา ให้เปิดลิงก์นี้ด้วย Chrome หรือ Edge บนคอมพิวเตอร์ แล้วกด "อนุญาต"'
+      : handheld
+      ? 'โหลดหน้านี้ใหม่แล้วเลือก "อนุญาต" ถ้าไม่ถามอีก ให้เปิดสิทธิ์ไมโครโฟนในการตั้งค่าของ browser'
       : 'browser ยังไม่ได้รับอนุญาต กดรูปไมค์หรือรูปแม่กุญแจข้างช่องที่อยู่เว็บ เลือก "อนุญาต" แล้วกด "ลองใหม่"'],
     missing: ['ไม่พบไมโครโฟน', 'เสียบไมค์หรือหูฟังที่มีไมค์ แล้วกด "ลองใหม่"'],
     busy: ['ไมค์ไม่ตอบสนอง', 'อาจมีโปรแกรมอื่นใช้อยู่ ปิดโปรแกรมประชุมหรือโปรแกรมอัดเสียง แล้วกด "ลองใหม่"'],
-    insecure: ['หน้านี้ใช้ไมค์ไม่ได้', 'เปิดเกมด้วย Chrome หรือ Edge จากไฟล์ในเครื่อง หรือจากลิงก์ที่ขึ้นต้นด้วย https'],
-    unplugged: ['ไมค์หลุด', 'ตานี้ไม่นับคะแนน เสียบไมค์กลับเข้าไป แล้วกด "ลองใหม่"'],
+    insecure: ['หน้านี้ใช้ไมค์ไม่ได้', handheld
+      ? 'มือถือและแท็บเล็ตต้องเปิดเกมจากลิงก์ที่ขึ้นต้นด้วย https'
+      : 'เปิดเกมด้วย Chrome หรือ Edge จากไฟล์ในเครื่อง หรือจากลิงก์ที่ขึ้นต้นด้วย https'],
+    unsupported: ['browser นี้ใช้ไมค์ไม่ได้', `เปิดลิงก์นี้ใน ${handheld ? 'Safari หรือ Chrome' : 'Chrome หรือ Edge'} แทน`],
+    unplugged: handheld
+      ? ['ไมค์หยุดทำงาน', 'อาจมีสายเข้าหรือแอปอื่นใช้ไมค์อยู่ กด "ลองใหม่"']
+      : ['ไมค์หลุด', 'เสียบไมค์กลับเข้าไป แล้วกด "ลองใหม่"'],
     unknown: ['เปิดไมค์ไม่สำเร็จ', 'ลองเลือกไมค์ตัวอื่นในหน้าตั้งค่า หรือปิดแล้วเปิด browser ใหม่'],
   };
   const micError = (reason) => {
+    const lost = screen === 'play' ? 'ตานี้ไม่นับคะแนน ' : '';
     turn++;
     round = null;
     tuner = null;
@@ -201,8 +266,8 @@
     dog.setMode('idle');
     dog.play('puzzled', 1.4);
     go('tune', 'error');
-    const [big, hint] = MIC_HELP[reason] ?? MIC_HELP.unknown;
-    sign({ label: 'ไมโครโฟน', big, hint });
+    const [big, hint] = MIC_HELP[inApp && reason !== 'unplugged' ? 'unsupported' : reason] ?? MIC_HELP.unknown;
+    sign({ label: 'ไมโครโฟน', big, hint: lost + hint });
     buttons('ลองใหม่', 'กลับหน้าแรก');
   };
 
@@ -210,20 +275,23 @@
     const s = tuner.state;
     if (step !== 'free') {
       if (s.step === 'ready') {
-        sfx.play('tuned');
-        free = { tier: null, hold: 0, last: null, rest: 0.5 };
+        if (!testing) sfx.play('tuned');
+        free = { tier: null, hold: 0, last: null, rest: 0.5, heard: 0, hz: 0 };
         go('tune', 'free');
-        buttons('เริ่มเล่น', 'ตั้งเสียงใหม่');
+        if (testing) buttons('เสร็จแล้ว', 'ทดสอบใหม่');
+        else buttons('เริ่มเล่น', 'ตั้งเสียงใหม่');
         bar(0);
       } else {
         if (step !== s.step) go('tune', s.step);
-        bar(s.progress);
-        if (s.step === 'quiet') sign({ label: 'ตั้งเสียง 1 จาก 2', big: 'เงียบแป๊บนึง', hint: s.hint === 'hush' ? 'ยังได้ยินเสียงอยู่ ขอเงียบก่อน' : 'กำลังวัดเสียงรอบตัว' });
+        if (testing) meter(dt, sound);
+        else bar(s.progress);
+        const title = testing ? 'ทดสอบไมค์' : 'ตั้งเสียง';
+        if (s.step === 'quiet') sign({ label: `${title} 1 จาก 2`, big: 'เงียบแป๊บนึง', hint: tapHint() ?? (s.hint === 'hush' ? 'ยังได้ยินเสียงอยู่ ขอเงียบก่อน' : 'กำลังวัดเสียงรอบตัว') });
         else {
           sign({
-            label: 'ตั้งเสียง 2 จาก 2',
+            label: `${title} 2 จาก 2`,
             big: 'พูด "อาาา" ด้วยเสียงปกติ',
-            hint: { speak: 'ยังไม่ได้ยินเสียง ลองดังขึ้นหรือขยับเข้าใกล้ไมค์', noisy: 'รอบตัวเสียงดัง เอาไมค์จ่อปากแล้วลากเสียงให้ดังขึ้น', steady: 'เสียงยังแกว่ง ลากระดับเดียว นิ่งๆ' }[s.hint] ?? 'ลากยาวๆ สบายๆ เหมือนตอนคุย',
+            hint: tapHint() ?? { speak: 'ยังไม่ได้ยินเสียง ลองดังขึ้นหรือขยับเข้าใกล้ไมค์', noisy: 'รอบตัวเสียงดัง เอาไมค์จ่อปากแล้วลากเสียงให้ดังขึ้น', steady: 'เสียงยังแกว่ง ลากระดับเดียว นิ่งๆ' }[s.hint] ?? (testing ? 'ลากยาวๆ ให้แถบความดังเลยขีด' : 'ลากยาวๆ สบายๆ เหมือนตอนคุย'),
           });
         }
         return;
@@ -244,12 +312,28 @@
       free.rest = C.trick;
       free.hold = 0;
       dog.play(trick.id);
-      stage.popup(trick.name, `เสียง${free.tier.name}`, TIER_COLOR[free.tier.id]);
-      sfx.play('trick', { tier: free.tier.id, id: trick.id });
+      stage.popup(trick.name, `เสียง${free.tier.name}`, TIER_COLOR[free.tier.id], signBottom());
+      if (!testing) sfx.play('trick', { tier: free.tier.id, id: trick.id });
     }
     stage.setTarget(free.tier?.id ?? 0);
+    if (testing) return showTest(dt, sound);
     bar(free.hold / C.hold);
-    sign({ big: 'ลองเสียงดูก่อน', tier: free.tier?.id ?? 0, hint: free.tier ? 'ค้างไว้ครึ่งวินาที' : 'ค้างเสียงต่ำหรือสูง น้องหมาจะทำท่า' });
+    sign({ big: 'ลองเสียง', tier: free.tier?.id ?? 0, hint: free.tier ? 'ค้างไว้ครึ่งวินาที' : 'ค้างเสียงต่ำหรือสูง น้องหมาจะทำท่า' });
+  };
+
+  // ผลทดสอบไมค์: ใช้ไมค์ตัวไหน ได้ยินไหม เสียงอยู่ระดับไหน
+  const showTest = (dt, sound) => {
+    meter(dt, sound);
+    if (sound?.semis != null) Object.assign(free, { heard: 0.6, hz: sound.hz });
+    else free.heard -= dt; // เว้นช่วงหายใจ ข้อความจะได้ไม่กะพริบ
+    const heard = free.heard > 0;
+    sign({
+      label: `ไมค์: ${mic.label || 'ไมค์หลักของเครื่อง'}`,
+      big: 'ไมค์ใช้ได้',
+      tier: free.tier?.id ?? 0,
+      note: free.hz ? `โน้ต ${MHD.noteName(free.hz)}` : '',
+      hint: tapHint() ?? (heard ? 'ได้ยินชัด' : tuner.state.noise > C.noisyLevel ? 'รอบตัวเสียงดัง เอาไมค์จ่อปาก' : 'ลองไล่เสียงต่ำไปสูง'),
+    });
   };
 
   // ---------- นับถอยหลัง ----------
@@ -318,8 +402,8 @@
       const tier = cmd.tier.id;
       dog.play(cmd.trick.id);
       sfx.play('trick', { tier, id: cmd.trick.id, perfect: grade === 'perfect' });
-      stage.popup(`+${fmt(gained)}`, GRADE[grade], TIER_COLOR[tier]);
-      stage.sparkle();
+      stage.popup(`+${fmt(gained)}`, GRADE[grade], TIER_COLOR[tier], signBottom());
+      stage.sparkle(signBottom());
       if (tier === 5) stage.ring();
       showUpcoming();
     },
@@ -352,7 +436,7 @@
     const s = round.state;
     if (s.phase === 'command') {
       bar(s.hold / C.hold);
-      text($('sign-hint'), { silent: `เปล่งเสียง${s.cmd.tier.name}`, low: 'สูงขึ้นอีก', high: 'ต่ำลงหน่อย', in: 'ดีมาก ค้างไว้' }[s.hint]);
+      text($('sign-hint'), tapHint() ?? { silent: `เปล่งเสียง${s.cmd.tier.name}`, low: 'สูงขึ้นอีก', high: 'ต่ำลงหน่อย', in: 'ดีมาก ค้างไว้' }[s.hint]);
     } else if (s.phase === 'show') {
       const height = clamp((semis ?? 0) / C.showCap, 0, 1);
       bar(height);
@@ -417,7 +501,7 @@
   });
 
   // ---------- ปุ่ม ----------
-  $('act-main').addEventListener('click', () => (step === 'free' ? startCount() : startTune()));
+  $('act-main').addEventListener('click', () => (step !== 'free' ? startTune() : testing ? goHome() : startCount()));
   $('act-side').addEventListener('click', () => (step === 'free' ? startTune() : goHome()));
   $('quit').addEventListener('click', async () => {
     const mine = turn;
@@ -503,7 +587,7 @@
   let sound = null;
 
   const hears = () => {
-    if (screen === 'tune') return !!tuner && (step === 'quiet' || step === 'voice' || (step === 'free' && free.rest <= 0));
+    if (screen === 'tune') return !!tuner && (step === 'quiet' || step === 'voice' || (step === 'free' && (testing || free.rest <= 0)));
     return screen === 'play' && !!round?.listening;
   };
 
@@ -525,7 +609,8 @@
     } else if ((sinceRead += dt) >= 0.014) {
       const samples = mic.read();
       const tuning = screen === 'tune' && step !== 'free';
-      if (samples) sound = tuning ? tuner.push(sinceRead, samples, mic.sampleRate) : tracker.push(samples, mic.sampleRate);
+      sound = !samples ? null : tuning ? tuner.push(sinceRead, samples, mic.sampleRate) : tracker.push(samples, mic.sampleRate);
+      asleep = samples ? 0 : asleep + sinceRead;
       sinceRead = 0;
     }
 
@@ -560,10 +645,17 @@
     stage.tick(dt, { semis, level: loud, altitude: height, aside: dog.x });
   };
 
-  new ResizeObserver(([entry]) => stage.resize(entry.contentRect.width, entry.contentRect.height)).observe($('world'));
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && mic.ready) MHD.audio();
-  });
+  new ResizeObserver(([entry]) => {
+    stage.resize(entry.contentRect.width, entry.contentRect.height);
+    fit(fitted);
+  }).observe($('world'));
+  // กลับมาที่หน้านี้: จอที่ขอให้ติดไว้ถูกยกเลิกไปแล้ว และบางเครื่องยอมให้เสียงกับจอเริ่มใหม่เฉพาะตอนมีคนแตะ
+  const wake = () => {
+    if (document.hidden) return;
+    if (mic.ready) MHD.audio();
+    keepAwake();
+  };
+  for (const type of ['touchend', 'click', 'visibilitychange']) document.addEventListener(type, wake);
 
   setSound(settings.sound !== false);
   const returning = MHD.cleanName(settings.pending);
