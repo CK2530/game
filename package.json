@@ -1,0 +1,11 @@
+{
+  "name": "ma-hu-dee",
+  "version": "1.0.0",
+  "private": true,
+  "description": "หมาหูดี: เกมใช้เสียงสูง-ต่ำสั่งน้องหมาบนเวทีงานวัด",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test",
+    "e2e": "node scripts/build.mjs && node tests/e2e.cjs"
+  }
+}

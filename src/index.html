@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>หมาหูดี</title>
+<meta name="claude:search" content="หมาหูดี เกมปาร์ตี้ที่เล่นด้วยเสียง ผู้เล่นเปล่งเสียงสูงหรือต่ำตามคำสั่งบนจอ เพื่อให้น้องหมาไทยทำท่าบนเวทีงานวัด ยิ่งเสียงสูงยิ่งเป็นท่ายากและได้คะแนนมาก ตาละราว 1 นาที ผลัดกันเล่นบนเครื่องเดียว มีกระดานคะแนน 10 อันดับ">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#07232e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M10 30 8 4l18 12zM54 30 56 4 38 16z' fill='%239c5a26'/%3E%3Ccircle cx='32' cy='34' r='25' fill='%23c9803a'/%3E%3Cellipse cx='32' cy='45' rx='15' ry='12' fill='%233b2018'/%3E%3Ccircle cx='22' cy='31' r='4.5' fill='%23170a08'/%3E%3Ccircle cx='42' cy='31' r='4.5' fill='%23170a08'/%3E%3Cellipse cx='32' cy='39' rx='5' ry='3.6' fill='%2312070a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<main id="game" data-screen="home" data-step="" data-phase="">
+  <div id="world" aria-hidden="true"></div>
+
+  <!-- หน้าแรกและหน้าผลคะแนน ใช้กระดานคะแนนร่วมกัน -->
+  <div class="desk" id="desk">
+    <section class="home" aria-labelledby="title">
+      <h1 class="title" id="title">
+        <span class="sr">หมาหูดี</span>
+        <svg viewBox="0 0 560 236" aria-hidden="true">
+          <g text-anchor="middle" font-family="Pattaya" font-size="188" stroke-linejoin="round">
+            <text x="280" y="172" fill="#3f0917" stroke="#3f0917" stroke-width="34" transform="translate(0 9)">หมาหูดี</text>
+            <text x="280" y="172" fill="#e0216b" stroke="#e0216b" stroke-width="30">หมาหูดี</text>
+            <text x="280" y="172" fill="#fff" stroke="#fff" stroke-width="13">หมาหูดี</text>
+            <text x="280" y="172" fill="#a5142b">หมาหูดี</text>
+          </g>
+        </svg>
+      </h1>
+      <form class="panel join" id="join" novalidate>
+        <p class="pitch">เปล่งเสียงสูง-ต่ำสั่งน้องหมา<br>ยิ่งสูง ท่ายิ่งยาก คะแนนยิ่งเยอะ</p>
+        <label for="name">ชื่อผู้เล่น</label>
+        <input id="name" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" maxlength="60" aria-describedby="name-error">
+        <p class="error" id="name-error" role="alert"></p>
+        <button class="btn primary" type="submit">ขึ้นเวที</button>
+        <p class="note">เสียงวิเคราะห์ในเครื่องนี้เท่านั้น ไม่อัดและไม่ส่งออก</p>
+      </form>
+    </section>
+
+    <section class="result" aria-labelledby="result-name">
+      <div class="panel card">
+        <h2 class="head" id="result-name"></h2>
+        <p class="score"><b id="result-score">0</b> คะแนน</p>
+        <p class="rank" id="result-rank" role="status"></p>
+        <dl id="result-stats"></dl>
+        <button class="btn primary" type="button" id="next-player">คนต่อไป</button>
+        <button class="btn" type="button" id="again">เล่นอีกตา</button>
+      </div>
+    </section>
+
+    <aside class="panel board" aria-labelledby="board-title">
+      <h2 class="head" id="board-title">กระดานคะแนน</h2>
+      <ol id="board-rows"></ol>
+      <p class="empty" id="board-empty">ยังไม่มีใครขึ้นเวที<br>มาเป็นคนแรกกัน</p>
+      <p class="note" id="board-note" hidden>browser นี้ไม่ยอมให้บันทึก คะแนนจะหายเมื่อปิดหน้านี้</p>
+    </aside>
+
+    <nav class="tools" aria-label="เครื่องมือ">
+      <button class="tool" type="button" id="open-settings" aria-label="ตั้งค่า" title="ตั้งค่า">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>
+      </button>
+      <button class="tool" type="button" id="toggle-sound" aria-pressed="true" aria-label="เสียงเอฟเฟกต์" title="เสียงเอฟเฟกต์">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+      </button>
+      <button class="tool" type="button" id="toggle-full" aria-label="เต็มจอ" title="เต็มจอ">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ตั้งเสียงและระหว่างเล่น -->
+  <div class="live" id="live">
+    <section class="sign" id="sign" data-tier="0">
+      <div class="paper">
+        <p class="label" id="sign-label"></p>
+        <p class="big" id="sign-big" role="status"></p>
+        <p class="meta" id="sign-meta" hidden><span class="chip" id="sign-chip"></span><span id="sign-points"></span></p>
+        <div class="bar" id="sign-bar"><i></i></div>
+        <p class="hint" id="sign-hint"></p>
+      </div>
+    </section>
+
+    <div class="count" id="count" aria-live="assertive"></div>
+
+    <section class="hud" aria-label="เวลาและคะแนน">
+      <div class="clock"><b id="hud-time">60</b><span>วินาที</span></div>
+      <div class="tally">
+        <p class="who" id="hud-name"></p>
+        <p class="sum" id="hud-score">0</p>
+        <p class="combo" id="hud-combo"><span id="hud-lamps" aria-hidden="true"></span><b id="hud-multi">×1.0</b></p>
+      </div>
+      <p class="next" id="hud-next"></p>
+    </section>
+
+    <div class="actions" id="actions">
+      <button class="btn primary" type="button" id="act-main"></button>
+      <button class="btn" type="button" id="act-side"></button>
+    </div>
+    <button class="btn small quit" type="button" id="quit">เลิกเล่น</button>
+  </div>
+
+  <dialog class="panel" id="settings" aria-labelledby="settings-title">
+    <h2 class="head" id="settings-title">ตั้งค่า</h2>
+    <div class="body">
+      <label for="mic-select">ไมโครโฟน</label>
+      <select id="mic-select"></select>
+      <p class="note" id="mic-note"></p>
+      <h3>คะแนนในเครื่องนี้</h3>
+      <ul id="manage-rows"></ul>
+      <p class="note" id="manage-empty">ยังไม่มีคะแนน</p>
+      <div class="foot">
+        <button class="btn danger" type="button" id="clear-board">ล้างทั้งกระดาน</button>
+        <button class="btn primary" type="button" id="close-settings">เสร็จแล้ว</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="panel ask" id="confirm" aria-labelledby="confirm-text">
+    <div class="body">
+      <p id="confirm-text"></p>
+      <div class="foot">
+        <button class="btn" type="button" id="confirm-no"></button>
+        <button class="btn danger" type="button" id="confirm-yes"></button>
+      </div>
+    </div>
+  </dialog>
+</main>
+
+<script src="js/config.js"></script>
+<script src="js/pitch.js"></script>
+<script src="js/tuner.js"></script>
+<script src="js/round.js"></script>
+<script src="js/board.js"></script>
+<script src="js/mic.js"></script>
+<script src="js/sfx.js"></script>
+<script src="js/dog.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
